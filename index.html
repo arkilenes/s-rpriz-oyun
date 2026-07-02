@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Çiftleri Bul - Sürpriz! ✨</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        h1 {
+            color: #e94560;
+            margin-bottom: 5px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        p { margin-bottom: 25px; color: #b0bec5; font-size: 18px; }
+        
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 90px);
+            grid-gap: 15px;
+            perspective: 1000px;
+        }
+        .card {
+            width: 90px;
+            height: 90px;
+            cursor: pointer;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+        .card.flip {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            border-radius: 15px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+        }
+        .card-front {
+            background: linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%);
+            border: 2px solid #fff;
+        }
+        .card-front::after {
+            content: '?';
+            color: white;
+            font-size: 35px;
+            font-weight: bold;
+        }
+        .card-back {
+            background-color: #ffffff;
+            transform: rotateY(180deg);
+        }
+
+        /* Sürpriz Ekranı (Oyun bitince açılır) */
+        #surprise-screen {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(22, 33, 62, 0.95);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            animation: fadeIn 1s ease-in-out;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        #surprise-screen h2 {
+            font-size: 45px;
+            color: #00ff00;
+            margin-bottom: 10px;
+            text-shadow: 0 0 15px rgba(0,255,0,0.5);
+        }
+        #surprise-screen h3 {
+            color: #fff;
+            font-size: 24px;
+            margin-bottom: 30px;
+            font-weight: normal;
+        }
+        .prize-box {
+            background: #e94560;
+            color: white;
+            padding: 20px 40px;
+            border-radius: 15px;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 8px 16px rgba(233,69,96,0.4);
+            border: 2px dashed #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Hafıza Oyunu</h1>
+    <p>Tüm çiftleri eşleştir ve sürprizi aç!</p>
+
+    <div class="game-board" id="game-board"></div>
+
+    <div id="surprise-screen">
+        <h2>ARKIL 💚 ELİF</h2>
+        <h3>23 Mayıs 2026'dan beri her günüm seninle daha güzel...</h3>
+        <div class="prize-box">
+            Seni Çok Seviyorum!
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    
+    <script>
+        // Oyundaki Emojiler (8 Çift)
+        const emojis = ['💖', '💖', '🌹', '🌹', '🎁', '🎁', '🧸', '🧸', '🥂', '🥂', '💍', '💍', '✈️', '✈️', '📸', '📸'];
+        let shuffledEmojis = emojis.sort(() => 0.5 - Math.random()); // Kartları karıştır
+        
+        const gameBoard = document.getElementById('game-board');
+        let hasFlippedCard = false;
+        let lockBoard = false;
+        let firstCard, secondCard;
+        let matchedPairs = 0;
+
+        // Tahtayı oluştur
+        function createBoard() {
+            shuffledEmojis.forEach(emoji => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.emoji = emoji;
+
+                const cardFront = document.createElement('div');
+                cardFront.classList.add('card-face', 'card-front');
+
+                const cardBack = document.createElement('div');
+                cardBack.classList.add('card-face', 'card-back');
+                cardBack.textContent = emoji;
+
+                card.appendChild(cardFront);
+                card.appendChild(cardBack);
+                card.addEventListener('click', flipCard);
+                gameBoard.appendChild(card);
+            });
+        }
+
+        // Kart çevirme mekaniği
+        function flipCard() {
+            if (lockBoard) return;
+            if (this === firstCard) return;
+
+            this.classList.add('flip');
+
+            if (!hasFlippedCard) {
+                hasFlippedCard = true;
+                firstCard = this;
+                return;
+            }
+
+            secondCard = this;
+            checkForMatch();
+        }
+
+        // Eşleşme kontrolü
+        function checkForMatch() {
+            let isMatch = firstCard.dataset.emoji === secondCard.dataset.emoji;
+            isMatch ? disableCards() : unflipCards();
+        }
+
+        // Eşleştiyse kartları açık bırak ve skoru artır
+        function disableCards() {
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+            matchedPairs++;
+
+            // Tüm çiftler bulunduysa sürprizi patlat!
+            if (matchedPairs === 8) {
+                setTimeout(() => {
+                    document.getElementById('surprise-screen').style.display = 'flex';
+                    confetti({ particleCount: 250, spread: 120, origin: { y: 0.5 } });
+                }, 600);
+            }
+            resetBoard();
+        }
+
+        // Eşleşmediyse kartları geri kapat
+        function unflipCards() {
+            lockBoard = true;
+            setTimeout(() => {
+                firstCard.classList.remove('flip');
+                secondCard.classList.remove('flip');
+                resetBoard();
+            }, 1000); // 1 saniye gösterip kapatır
+        }
+
+        // Değişkenleri sıfırla
+        function resetBoard() {
+            [hasFlippedCard, lockBoard] = [false, false];
+            [firstCard, secondCard] = [null, null];
+        }
+
+        createBoard();
+    </script>
+</body>
+</html>
